@@ -6,7 +6,11 @@ from pathlib import Path
 
 from author_today.domain.models import MetricValue, ReadSnapshot, coerce_metric_value
 from author_today.domain.sales import SaleSnapshot
-from author_today.domain.value_types import DEFAULT_VALUE_TYPE, normalize_value_type
+from author_today.domain.value_types import (
+    DEFAULT_VALUE_TYPE,
+    normalize_value_type,
+    normalize_value_types,
+)
 from author_today.storage.mssql.connection import connect
 from config.settings import Settings
 
@@ -42,6 +46,17 @@ class LoadedRun:
     period_end: date
     fetched_at: datetime
     value_type: str = DEFAULT_VALUE_TYPE
+
+
+@dataclass(frozen=True)
+class OverlappingRun:
+    """fetch_run, чей заявленный период пересекается с запрошенным."""
+
+    run_id: int
+    period_start: date
+    period_end: date
+    fetched_at: datetime
+    value_type: str
 
 
 @dataclass(frozen=True)
@@ -490,6 +505,115 @@ class MssqlReadRepository:
             )
             columns = [col[0] for col in cursor.description]
             return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+    def list_overlapping_runs(
+        self,
+        book_id: int,
+        period_start: date,
+        period_end: date,
+        value_types: tuple[str, ...] | list[str],
+    ) -> list[OverlappingRun]:
+        """fetch_runs книги с пересечением периода и совпадением value_type."""
+        metrics = normalize_value_types(value_types)
+        placeholders = ", ".join("?" for _ in metrics)
+        with connect(self.settings) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                f"""
+                SELECT id, period_start, period_end, fetched_at, value_type
+                FROM dbo.fetch_runs
+                WHERE work_id = ?
+                  AND value_type IN ({placeholders})
+                  AND period_start <= ?
+                  AND period_end >= ?
+                ORDER BY value_type, period_start, id
+                """,
+                (book_id, *metrics, period_end, period_start),
+            )
+            overlaps: list[OverlappingRun] = []
+            for row in cursor.fetchall():
+                ps = row[1]
+                pe = row[2]
+                fetched_raw = row[3]
+                if not isinstance(ps, date):
+                    ps = date.fromisoformat(str(ps)[:10])
+                if not isinstance(pe, date):
+                    pe = date.fromisoformat(str(pe)[:10])
+                if isinstance(fetched_raw, datetime):
+                    fetched_at = fetched_raw
+                else:
+                    fetched_at = datetime.fromisoformat(
+                        str(fetched_raw).replace("Z", "+00:00")
+                    )
+                overlaps.append(
+                    OverlappingRun(
+                        run_id=int(row[0]),
+                        period_start=ps,
+                        period_end=pe,
+                        fetched_at=fetched_at,
+                        value_type=normalize_value_type(
+                            str(row[4] or DEFAULT_VALUE_TYPE)
+                        ),
+                    )
+                )
+            return overlaps
+
+    def list_overlapping_sale_runs(
+        self,
+        book_id: int,
+        period_start: date,
+        period_end: date,
+    ) -> list[LoadedSaleRun]:
+        """sale_runs книги с пересечением заявленного периода."""
+        with connect(self.settings) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT
+                    sr.id,
+                    sr.period_start,
+                    sr.period_end,
+                    sr.fetched_at,
+                    (
+                        SELECT COUNT(*)
+                        FROM dbo.sale_events se
+                        WHERE se.run_id = sr.id
+                    ) AS events_count
+                FROM dbo.sale_runs sr
+                WHERE sr.work_id = ?
+                  AND sr.period_start <= ?
+                  AND sr.period_end >= ?
+                ORDER BY sr.period_start, sr.id
+                """,
+                book_id,
+                period_end,
+                period_start,
+            )
+            overlaps: list[LoadedSaleRun] = []
+            for row in cursor.fetchall():
+                ps = row[1]
+                pe = row[2]
+                fetched_raw = row[3]
+                if not isinstance(ps, date):
+                    ps = date.fromisoformat(str(ps)[:10])
+                if not isinstance(pe, date):
+                    pe = date.fromisoformat(str(pe)[:10])
+                if isinstance(fetched_raw, datetime):
+                    fetched_at = fetched_raw
+                else:
+                    fetched_at = datetime.fromisoformat(
+                        str(fetched_raw).replace("Z", "+00:00")
+                    )
+                overlaps.append(
+                    LoadedSaleRun(
+                        run_id=int(row[0]),
+                        period_start=ps,
+                        period_end=pe,
+                        fetched_at=fetched_at,
+                        events_count=int(row[4] or 0),
+                    )
+                )
+            return overlaps
 
     def get_book_load_info(
         self,

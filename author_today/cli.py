@@ -149,6 +149,16 @@ def main() -> int:
                 if args.end
                 else settings.default_period_end
             )
+            if save_mssql:
+                from author_today.services.fetch_guard import assert_no_overlapping_reads
+
+                assert_no_overlapping_reads(
+                    settings,
+                    settings.book_id,
+                    period_start,
+                    period_end,
+                    metrics,
+                )
             for metric in metrics:
                 settings.value_type = metric
                 print(f"Метрика valueType={metric}")

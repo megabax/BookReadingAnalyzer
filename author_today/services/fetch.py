@@ -24,6 +24,10 @@ from author_today.errors import ConfigError, DeviceCodeRequired, format_exceptio
 from author_today.fetch.periods import needs_monthly_chunks, split_period_into_months
 from author_today.pipeline.sync_reads import _auth_provider, _load_and_persist_period
 from author_today.pipeline.sync_sales import _load_and_persist_sales_period
+from author_today.services.fetch_guard import (
+    assert_no_overlapping_reads,
+    assert_no_overlapping_sales,
+)
 from config.settings import Settings, ensure_data_dirs
 
 FetchStatus = Literal["idle", "running", "awaiting_code", "done", "error", "cancelled"]
@@ -177,6 +181,14 @@ class FetchSession:
         return self._driver is not None and self.hint is not None
 
     def start(self) -> FetchResult:
+        if self._save_mssql:
+            assert_no_overlapping_reads(
+                self._settings,
+                self.book_id,
+                self.period_start,
+                self.period_end,
+                self._value_types,
+            )
         ensure_data_dirs()
         self._driver = create_driver(self._settings)
         self.hint = None
@@ -376,6 +388,22 @@ class FetchJob:
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             raise RuntimeError("Загрузка уже запущена.")
+        if self._save_mssql:
+            if self._mode == "sales":
+                assert_no_overlapping_sales(
+                    self._settings,
+                    self.book_id,
+                    self.period_start,
+                    self.period_end,
+                )
+            else:
+                assert_no_overlapping_reads(
+                    self._settings,
+                    self.book_id,
+                    self.period_start,
+                    self.period_end,
+                    self._value_types,
+                )
         self._update(status="running", stage="Запуск…", error=None, result=None, hint=None)
         self._thread = threading.Thread(
             target=self._worker,

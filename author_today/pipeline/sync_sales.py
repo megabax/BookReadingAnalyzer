@@ -12,6 +12,7 @@ from author_today.browser.factory import create_driver
 from author_today.domain.sales import SaleSnapshot
 from author_today.fetch.sales_page import load_sale_events, sale_snapshot_from_events
 from author_today.pipeline.sync_reads import _auth_provider
+from author_today.services.fetch_guard import assert_no_overlapping_sales
 from author_today.storage.persist import persist_sale_snapshot
 from config.settings import Settings, ensure_data_dirs
 
@@ -62,6 +63,10 @@ def sync_sales_by_period(
     """Полный цикл: браузер → вход → getdetailstable → MS SQL."""
     if period_start > period_end:
         raise ValueError("Начало периода должно быть не позже конца.")
+    if save_mssql:
+        assert_no_overlapping_sales(
+            settings, settings.book_id, period_start, period_end
+        )
     ensure_data_dirs()
     auth = _auth_provider(
         settings,

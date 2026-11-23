@@ -16,6 +16,8 @@ from author_today.domain.models import StatsTable
 from author_today.fetch.periods import needs_monthly_chunks, split_period_into_months
 from author_today.fetch.stats_page import load_stats_table
 from author_today.fetch.stats_url import build_stats_url
+from author_today.domain.value_types import DEFAULT_VALUE_TYPE
+from author_today.services.fetch_guard import assert_no_overlapping_reads
 from author_today.storage.export import save_csv, save_json
 from author_today.storage.persist import persist_snapshot, snapshot_from_table
 from config.settings import Settings, ensure_data_dirs
@@ -140,6 +142,14 @@ def sync_reads_by_period(
     device_code_provider: Callable[[str], str] | None = None,
     wait_login_seconds: int | None = None,
 ) -> StatsTable:
+    if save_mssql:
+        assert_no_overlapping_reads(
+            settings,
+            settings.book_id,
+            period_start,
+            period_end,
+            (settings.value_type or DEFAULT_VALUE_TYPE,),
+        )
     ensure_data_dirs()
     chunks = split_period_into_months(period_start, period_end)
     auth = _auth_provider(

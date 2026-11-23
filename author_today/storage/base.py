@@ -62,6 +62,23 @@ class ReadRepository(Protocol):
     def list_runs(self, book_id: int, *, limit: int = 20) -> list[dict]:
         """Последние загрузки книги (от новых к старым)."""
 
+    def list_overlapping_runs(
+        self,
+        book_id: int,
+        period_start: date,
+        period_end: date,
+        value_types: tuple[str, ...] | list[str],
+    ) -> list:
+        """fetch_runs с пересечением периода и совпадением value_type."""
+
+    def list_overlapping_sale_runs(
+        self,
+        book_id: int,
+        period_start: date,
+        period_end: date,
+    ) -> list:
+        """sale_runs с пересечением заявленного периода."""
+
     def get_book_load_info(
         self,
         book_id: int,

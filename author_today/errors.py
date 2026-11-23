@@ -39,6 +39,10 @@ class StatsPageError(AuthorTodayError):
         super().__init__(message)
 
 
+class DuplicateFetchError(AuthorTodayError):
+    """Запрошенный период пересекается с уже загруженным fetch_run / sale_run."""
+
+
 def _format_exception_args(exc: BaseException) -> str:
     """Собрать текст из args (pyodbc часто даёт пустой str(exc) = 'Message:')."""
     parts: list[str] = []

@@ -89,5 +89,6 @@ python scripts/fetch_sales.py --book-id 172953 --start 2026-10-01 --end 2026-10-
 - импорт `reclan.csv` / PDF агента;
 - `groupBy=series|format`;
 - AmCharts / карточки баланса с сайта;
-- защита от дублей sale_runs (§14-аналог);
 - удаление sale_run из UI.
+
+Дубли sale_runs блокируются так же, как fetch_runs (§14): `assert_no_overlapping_sales` до Selenium.

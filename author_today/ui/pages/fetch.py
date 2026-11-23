@@ -9,8 +9,13 @@ from author_today.domain.value_types import (
     VALUE_TYPE_LABELS,
     VALUE_TYPE_ORDER,
 )
+from author_today.errors import AuthorTodayError
 from author_today.services.books import load_book_catalog
 from author_today.services.fetch import FetchJob, FetchResult, register_job
+from author_today.services.fetch_guard import (
+    assert_no_overlapping_reads,
+    assert_no_overlapping_sales,
+)
 from author_today.ui.base import Page
 from author_today.ui.components.book_load_info import BookLoadInfoPanel
 from author_today.ui.components.book_picker import BookPicker
@@ -309,6 +314,24 @@ class FetchPage(Page):
             st.warning("Уже есть активная загрузка. Дождитесь завершения или отмените её.")
             return
 
+        if save_mssql:
+            try:
+                if mode == "sales":
+                    assert_no_overlapping_sales(
+                        self._settings, book_id, period_start, period_end
+                    )
+                else:
+                    assert_no_overlapping_reads(
+                        self._settings,
+                        book_id,
+                        period_start,
+                        period_end,
+                        value_types,
+                    )
+            except AuthorTodayError as exc:
+                st.error(str(exc))
+                return
+
         job = register_job(
             FetchJob(
                 self._settings,
@@ -323,7 +346,13 @@ class FetchPage(Page):
             )
         )
         bind_job(job)
-        job.start()
+        try:
+            job.start()
+        except AuthorTodayError as exc:
+            job.dismiss()
+            clear_job_binding()
+            st.error(str(exc))
+            return
         st.toast("Загрузка запущена в фоне")
         st.rerun()
 
