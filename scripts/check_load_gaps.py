@@ -1,7 +1,4 @@
 #!/usr/bin/env python
-"""Проверка загрузок в MS SQL на пропуски дней внутри заявленного периода."""
-
-#!/usr/bin/env python
 """Проверка загрузок в MS SQL на пропуски дней внутри заявленного периода.
 
 Требуется editable-установка: pip install -e .
@@ -12,42 +9,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
 
-from author_today.storage.load_gaps import (
-    RunGapReport,
-    find_missing_days,
-    format_date_ranges,
-    iter_period_days,
-)
 from author_today.errors import AuthorTodayError
-from author_today.storage.factory import get_repository
-from author_today.storage.mssql_repo import RunDateCoverage
+from author_today.services.coverage import load_run_gap_reports
+from author_today.storage.load_gaps import RunGapReport, format_date_ranges
 from config.settings import Settings
-
-
-def _expected_day_count(period_start: date, period_end: date) -> int:
-    return sum(1 for _ in iter_period_days(period_start, period_end))
-
-
-def _build_reports(coverage: list[RunDateCoverage]) -> list[RunGapReport]:
-    reports: list[RunGapReport] = []
-    for run in coverage:
-        missing = find_missing_days(run.period_start, run.period_end, set(run.read_dates))
-        reports.append(
-            RunGapReport(
-                run_id=run.run_id,
-                book_id=run.book_id,
-                book_title=run.book_title,
-                period_start=run.period_start,
-                period_end=run.period_end,
-                fetched_at=run.fetched_at.isoformat(sep=" ", timespec="seconds"),
-                expected_days=_expected_day_count(run.period_start, run.period_end),
-                actual_days=len(run.read_dates),
-                missing_days=tuple(missing),
-            )
-        )
-    return reports
 
 
 def _print_text(reports: list[RunGapReport], *, only_gaps: bool) -> None:
@@ -65,6 +31,7 @@ def _print_text(reports: list[RunGapReport], *, only_gaps: bool) -> None:
         status = "ПРОПУСКИ" if report.has_gaps else "OK"
         print(
             f"[{status}] book_id={report.book_id}{title}, run_id={report.run_id}, "
+            f"value_type={report.value_type}, "
             f"период {report.period_start} .. {report.period_end}, "
             f"fetched_at={report.fetched_at}"
         )
@@ -83,6 +50,7 @@ def _print_json(reports: list[RunGapReport]) -> None:
             "run_id": r.run_id,
             "book_id": r.book_id,
             "book_title": r.book_title,
+            "value_type": r.value_type,
             "period_start": r.period_start.isoformat(),
             "period_end": r.period_end.isoformat(),
             "fetched_at": r.fetched_at,
@@ -106,6 +74,11 @@ def main() -> int:
     )
     parser.add_argument("--book-id", type=int, help="Только указанная книга")
     parser.add_argument(
+        "--value-type",
+        choices=("hit", "time", "avgTime"),
+        help="Только указанная метрика",
+    )
+    parser.add_argument(
         "--only-gaps",
         action="store_true",
         help="Показать только run'ы с пропусками (в текстовом режиме)",
@@ -119,12 +92,14 @@ def main() -> int:
         return 1
 
     try:
-        repo = get_repository(settings)
-        coverage = repo.list_run_date_coverage(book_id=args.book_id)
+        reports = load_run_gap_reports(
+            settings,
+            book_id=args.book_id,
+            value_type=args.value_type,
+        )
     except AuthorTodayError as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)
         return 1
-    reports = _build_reports(coverage)
 
     if args.json:
         _print_json(reports)

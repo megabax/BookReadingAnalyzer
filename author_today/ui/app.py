@@ -11,6 +11,7 @@ from author_today.ui.components.book_picker import BookPicker
 from author_today.ui.components.fetch_status import render_fetch_status_banner
 from author_today.ui.components.sidebar import DataSourceSidebar
 from author_today.ui.pages.compare import ComparePage
+from author_today.ui.pages.coverage import CoveragePage
 from author_today.ui.pages.fetch import FetchPage
 from author_today.ui.pages.funnel import FunnelPage
 from author_today.ui.pages.run_detail import RunDetailPage
@@ -47,6 +48,7 @@ class StreamlitApp:
             ComparePage(settings, book_picker, cache),
             TrendPage(settings, book_picker, cache),
             SalesPage(settings, book_picker),
+            CoveragePage(settings, book_picker),
             FetchPage(settings, book_picker, load_info),
         ]
 
