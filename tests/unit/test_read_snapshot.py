@@ -126,6 +126,23 @@ def test_from_aggregated_rows():
     assert matrix[date(2025, 7, 1)][1] == ("Глава 1", 10)
 
 
+def test_chapter_totals_avg_time():
+    snap = ReadSnapshot.from_aggregated_rows(
+        book_id=1,
+        period_start=date(2025, 7, 1),
+        period_end=date(2025, 7, 2),
+        fetched_at=datetime(2026, 1, 1),
+        rows=[
+            (date(2025, 7, 1), 1, "Глава 1", 10),
+            (date(2025, 7, 2), 1, "Глава 1", 20),
+            (date(2025, 7, 1), 2, "Глава 2", 4),
+            (date(2025, 7, 2), 2, "Глава 2", 6),
+        ],
+        value_type="avgTime",
+    )
+    assert snap.chapter_totals() == [(1, "Глава 1", 15.0), (2, "Глава 2", 5.0)]
+
+
 def test_funnel_snapshot_matches_json_path(minimal_snapshot, minimal_snapshot_path):
     """Снимок из фикстуры и воронка из JSON должны согласовываться по суммам."""
     from author_today.analyze.funnel import funnel_from_json, funnel_from_snapshot

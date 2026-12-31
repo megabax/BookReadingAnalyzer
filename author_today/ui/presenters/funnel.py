@@ -18,6 +18,7 @@ from author_today.analyze.funnel import (
     find_funnel_drop_points,
     save_funnel_csv,
 )
+from author_today.domain.value_types import DEFAULT_VALUE_TYPE, metric_column_label
 
 
 class FunnelPresenter:
@@ -29,8 +30,10 @@ class FunnelPresenter:
         *,
         baseline_chapter_order: int | None,
         drop_step_nums: frozenset[int] | None = None,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> pd.DataFrame:
         pct_col = pct_column_label(baseline_chapter_order)
+        value_col = metric_column_label(value_type)
         highlighted = drop_step_nums or frozenset()
         return pd.DataFrame(
             [
@@ -38,7 +41,7 @@ class FunnelPresenter:
                     "№": step.step_num,
                     "chapter_order": step.site_chapter_order,
                     "Глава": step.chapter_name,
-                    "Просмотры": step.total_views,
+                    value_col: step.total_views,
                     pct_col: step.pct_of_first,
                     "% от пред.": step.pct_of_previous,
                     "Падение": step.drop_from_previous,
@@ -67,10 +70,16 @@ class FunnelPresenter:
         steps: list[FunnelStep],
         *,
         baseline_chapter_order: int | None,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> bytes:
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "funnel.csv"
-            save_funnel_csv(steps, path, baseline_chapter_order=baseline_chapter_order)
+            save_funnel_csv(
+                steps,
+                path,
+                baseline_chapter_order=baseline_chapter_order,
+                value_column=metric_column_label(value_type),
+            )
             return path.read_bytes()
 
     def csv_filename(

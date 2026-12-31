@@ -189,6 +189,8 @@ def default_completion_trend_csv_path(
 def save_completion_trend_csv(
     report: CompletionTrendReport,
     path: Path,
+    *,
+    value_column: str = "Просмотры",
 ) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -202,7 +204,7 @@ def save_completion_trend_csv(
                 "Конец",
                 "chapter_order",
                 "Глава",
-                "Просмотры",
+                value_column,
                 "База",
                 pct_col,
             ]

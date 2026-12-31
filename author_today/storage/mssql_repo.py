@@ -1004,12 +1004,18 @@ class MssqlReadRepository:
     ) -> ReadSnapshot:
         """Агрегированный снимок за период (run'ы книги с данным value_type)."""
         metric = normalize_value_type(value_type)
-        reads_sql = """
+        # hit/time: SUM дублей run×день; avgTime: AVG (нельзя суммировать средние).
+        value_expr = (
+            "AVG(cr.metric_value)"
+            if metric == "avgTime"
+            else "SUM(COALESCE(cr.metric_value, 0))"
+        )
+        reads_sql = f"""
             SELECT
                 cr.read_date,
                 cr.chapter_order,
                 cr.chapter_name,
-                SUM(COALESCE(cr.metric_value, 0)) AS metric_value
+                {value_expr} AS metric_value
             FROM dbo.chapter_reads cr
             INNER JOIN dbo.fetch_runs fr ON fr.id = cr.run_id
             WHERE fr.work_id = ?

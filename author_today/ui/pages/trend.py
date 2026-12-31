@@ -7,6 +7,12 @@ from datetime import date
 import streamlit as st
 
 from author_today.analyze.formatting import pct_column_label
+from author_today.domain.value_types import (
+    DEFAULT_VALUE_TYPE,
+    metric_column_label,
+    metric_report_caption,
+    uses_sum_aggregation,
+)
 from author_today.errors import AuthorTodayError
 from author_today.services.books import load_book_catalog
 from author_today.services.notes import list_book_notes
@@ -14,6 +20,7 @@ from author_today.ui.base import Page
 from author_today.ui.cache import ReportCache
 from author_today.ui.components.book_notes import BookNotesPanel
 from author_today.ui.components.book_picker import BookPicker
+from author_today.ui.components.value_type_picker import pick_value_type
 from author_today.ui.presenters.trend import TrendChart, TrendPresenter
 from config.settings import Settings
 
@@ -44,8 +51,8 @@ class TrendPage(Page):
     def render(self) -> None:
         st.subheader("Тренд дочитывания")
         st.caption(
-            "По каждому календарному месяцу: сумма просмотров выбранной главы "
-            "в % от базовой (та же метрика, что у воронки). "
+            "По каждому календарному месяцу: агрегат выбранной главы "
+            "в % от базовой (та же логика, что у воронки). "
             "По умолчанию — последняя глава после фильтра обложки."
         )
 
@@ -55,6 +62,8 @@ class TrendPage(Page):
 
         catalog = load_book_catalog(self._settings)
         book_id = self._book_picker.pick(catalog, key_prefix="trend")
+        value_type = pick_value_type(key="trend_value_type")
+        value_label = metric_column_label(value_type)
         self._notes_panel.render(book_id, key_prefix="trend_notes")
 
         col_start, col_end = st.columns(2)
@@ -100,6 +109,7 @@ class TrendPage(Page):
                 period_start,
                 period_end,
                 skip_book_page=skip_book_page,
+                value_type=value_type,
             )
 
         build = st.button("Построить тренд", type="primary", key="trend_build")
@@ -126,6 +136,7 @@ class TrendPage(Page):
                     target_chapter_order=target_chapter_order,
                     skip_book_page=skip_book_page,
                     baseline_chapter_order=baseline_chapter_order,
+                    value_type=value_type,
                 )
                 period_notes = list_book_notes(
                     self._settings,
@@ -142,7 +153,7 @@ class TrendPage(Page):
 
         pct_col = pct_column_label(baseline_chapter_order)
         st.success(
-            f"book_id={book_id}, {period_start} — {period_end} · "
+            f"book_id={book_id}, {period_start} — {period_end} · {value_type} · "
             f"глава {report.target_chapter_order} «{report.target_chapter_name}» · "
             f"месяцев: {len(report.points)}"
         )
@@ -160,9 +171,15 @@ class TrendPage(Page):
         )
 
         st.markdown(
-            f"**{pct_col}** (слева) и просмотры «{report.target_chapter_name}» (справа)"
+            f"**{pct_col}** (слева) и {value_label.lower()} "
+            f"«{report.target_chapter_name}» (справа)"
         )
-        self._chart.render(report, y_title=pct_col, notes=period_notes)
+        self._chart.render(
+            report,
+            y_title=pct_col,
+            notes=period_notes,
+            value_type=value_type,
+        )
 
         if period_notes:
             st.caption(
@@ -178,7 +195,7 @@ class TrendPage(Page):
                 width="stretch",
             )
 
-        table_df = self._presenter.dataframe(report)
+        table_df = self._presenter.dataframe(report, value_type=value_type)
         st.dataframe(
             table_df,
             hide_index=True,
@@ -190,16 +207,17 @@ class TrendPage(Page):
 
         st.download_button(
             "Скачать CSV",
-            data=self._presenter.csv_bytes(report),
+            data=self._presenter.csv_bytes(report, value_type=value_type),
             file_name=self._presenter.csv_filename(report),
             mime="text/csv",
             key="trend_download_csv",
         )
 
+        agg_word = "сумма" if uses_sum_aggregation(value_type) else "среднее"
         st.caption(
-            "Синяя линия — % от базы (левая ось); оранжевая — сумма просмотров "
-            "выбранной главы за месяц (правая ось). "
-            "Метрика как у воронки; повторные загрузки того же периода суммируются в БД."
+            f"Синяя линия — % от базы (левая ось); оранжевая — {agg_word} "
+            f"«{value_label.lower()}» выбранной главы за месяц (правая ось). "
+            f"{metric_report_caption(value_type)}"
         )
 
     def _pick_target_chapter(
@@ -209,6 +227,7 @@ class TrendPage(Page):
         period_end: date,
         *,
         skip_book_page: bool,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> int | None:
         if period_start > period_end:
             st.caption("Исправьте период, чтобы загрузить список глав.")
@@ -220,6 +239,7 @@ class TrendPage(Page):
                 period_start,
                 period_end,
                 skip_book_page=skip_book_page,
+                value_type=value_type,
             )
         except AuthorTodayError as exc:
             st.warning(str(exc))
@@ -230,15 +250,17 @@ class TrendPage(Page):
 
         if not options:
             st.caption(
-                "Нет глав за период в БД. Загрузите статистику на вкладке «Загрузка»."
+                "Нет глав за период и метрику в БД. "
+                "Загрузите статистику на вкладке «Загрузка»."
             )
             return None
 
         labels = [f"{order} — {name}" for order, name in options]
         default_index = len(labels) - 1
-        # Ключ сбрасывается при смене книги/периода/фильтра — снова выбирается последняя глава.
+        # Ключ сбрасывается при смене книги/периода/фильтра/метрики — снова последняя глава.
         widget_key = (
-            f"trend_target_chapter_{book_id}_{period_start}_{period_end}_{skip_book_page}"
+            f"trend_target_chapter_{book_id}_{period_start}_{period_end}_"
+            f"{skip_book_page}_{value_type}"
         )
         choice = st.selectbox(
             "Глава (по умолчанию последняя)",

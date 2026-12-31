@@ -4,9 +4,9 @@
 
 ## Общий чеклист (один раз)
 
-- [ ] Прочитаны: glossary, architecture_baseline, data_contracts, known_issues, decisions
+- [x] Прочитаны: glossary, architecture_baseline, data_contracts, known_issues, decisions
 - [ ] Текущая ветка закоммичена или создана ветка `refactor/<фаза>`
-- [ ] Есть рабочий `.env` / доступ к MSSQL (для smoke вручную)
+- [x] Есть рабочий `.env` / доступ к MSSQL (для smoke вручную)
 - [ ] Зафиксирован эталонный прогон отчётов на своей книге (скрин или CSV в `data/reports/`, не в git)
 
 ## Фаза 0: Подготовка тестов

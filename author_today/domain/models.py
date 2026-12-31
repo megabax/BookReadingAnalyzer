@@ -5,7 +5,11 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from author_today.domain.value_types import DEFAULT_VALUE_TYPE, normalize_value_type
+from author_today.domain.value_types import (
+    DEFAULT_VALUE_TYPE,
+    normalize_value_type,
+    uses_sum_aggregation,
+)
 
 # Значение метрики ячейки (hit / time / avgTime); в БД — DECIMAL(12,2).
 MetricValue = float
@@ -66,15 +70,21 @@ class ReadSnapshot:
         return chapter_index + 1
 
     def chapter_totals(self) -> list[tuple[int, str, MetricValue]]:
-        """(chapter_order, chapter_name, sum metric_value) для воронки."""
-        return [
-            (
-                self.site_chapter_order(idx),
-                chapter,
-                float(sum(v or 0 for v in self.values[idx])),
-            )
-            for idx, chapter in enumerate(self.chapters)
-        ]
+        """
+        (chapter_order, chapter_name, aggregate metric_value) для воронки.
+
+        hit/time — SUM по дням; avgTime — AVG по дням с непустым значением.
+        """
+        totals: list[tuple[int, str, MetricValue]] = []
+        sum_mode = uses_sum_aggregation(self.value_type)
+        for idx, chapter in enumerate(self.chapters):
+            if sum_mode:
+                aggregate = float(sum(v or 0 for v in self.values[idx]))
+            else:
+                samples = [float(v) for v in self.values[idx] if v is not None]
+                aggregate = (sum(samples) / len(samples)) if samples else 0.0
+            totals.append((self.site_chapter_order(idx), chapter, aggregate))
+        return totals
 
     def daily_matrix(self) -> DailyMatrix:
         """Дневная матрица для сравнения периодов."""
@@ -196,7 +206,10 @@ class ReadSnapshot:
         for _read_date, order, name, _metric in rows:
             names[order] = name
 
-        values_grid: list[list[MetricValue]] = [[0.0] * len(dates) for _ in orders]
+        # None = нет данных за день (важно для AVG avgTime; SUM трактует как 0).
+        values_grid: list[list[MetricValue | None]] = [
+            [None] * len(dates) for _ in orders
+        ]
         for read_date, order, _name, metric in rows:
             values_grid[order_index[order]][date_index[read_date]] = float(metric)
 

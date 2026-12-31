@@ -294,6 +294,7 @@ def save_funnel_csv(
     path: Path,
     *,
     baseline_chapter_order: int | None = None,
+    value_column: str = "Просмотры",
 ) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -305,7 +306,7 @@ def save_funnel_csv(
                 "№",
                 "chapter_order",
                 "Глава",
-                "Просмотры",
+                value_column,
                 pct_col,
                 "% от пред.",
                 "Падение",

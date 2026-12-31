@@ -6,11 +6,13 @@ from datetime import date, timedelta
 
 import streamlit as st
 
+from author_today.domain.value_types import metric_column_label, metric_report_caption
 from author_today.errors import AuthorTodayError
 from author_today.services.books import load_book_catalog
 from author_today.ui.base import Page
 from author_today.ui.cache import ReportCache
 from author_today.ui.components.book_picker import BookPicker
+from author_today.ui.components.value_type_picker import pick_value_type
 from author_today.ui.presenters.compare import CompareChart, ComparePresenter
 from config.settings import Settings
 
@@ -49,6 +51,8 @@ class ComparePage(Page):
 
         catalog = load_book_catalog(self._settings)
         book_id = self._book_picker.pick(catalog, key_prefix="compare")
+        value_type = pick_value_type(key="compare_value_type")
+        value_label = metric_column_label(value_type)
 
         default_b_start, default_b_end = self._default_period_b()
         st.markdown("**Период A**")
@@ -123,6 +127,7 @@ class ComparePage(Page):
                     period_b_end,
                     baseline_chapter_order=base_order,
                     skip_book_page=skip_book_page,
+                    value_type=value_type,
                 )
         except AuthorTodayError as exc:
             st.error(str(exc))
@@ -133,7 +138,7 @@ class ComparePage(Page):
 
         if not report.rows:
             st.warning(
-                "Нет данных для сравнения. "
+                "Нет данных для сравнения по выбранной метрике. "
                 "Загрузите оба периода на вкладке «Загрузка»."
             )
             return
@@ -142,7 +147,7 @@ class ComparePage(Page):
             1 for row in report.rows if row.p_value is not None and row.p_value < 0.05
         )
         st.success(
-            f"book_id={book_id} · база: гл.{report.baseline_chapter_order} · "
+            f"book_id={book_id} · {value_type} · база: гл.{report.baseline_chapter_order} · "
             f"A: {report.period_a_start} — {report.period_a_end} · "
             f"B: {report.period_b_start} — {report.period_b_end}"
         )
@@ -184,8 +189,10 @@ class ComparePage(Page):
         )
 
         st.caption(
-            "Для каждого дня: % = просмотры_главы / просмотры_базы × 100. "
-            "σ — несмещённое s по дням. Дни с нулевой базой пропускаются."
+            f"Для каждого дня: % = {value_label.lower()}_главы / "
+            f"{value_label.lower()}_базы × 100. "
+            f"σ — несмещённое s по дням. Дни с нулевой базой пропускаются. "
+            f"{metric_report_caption(value_type)}"
         )
 
     def _default_period_b(self) -> tuple[date, date]:

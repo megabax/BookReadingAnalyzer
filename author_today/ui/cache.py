@@ -9,6 +9,7 @@ import streamlit as st
 from author_today.analyze.completion_trend import CompletionTrendReport
 from author_today.analyze.funnel import FunnelStep
 from author_today.analyze.funnel_compare import FunnelCompareReport
+from author_today.domain.value_types import DEFAULT_VALUE_TYPE
 from author_today.services.reports import (
     load_chapter_options,
     load_completion_trend,
@@ -41,6 +42,7 @@ def _cached_funnel_steps(
     period_end: date,
     skip_book_page: bool,
     baseline_chapter_order: int | None,
+    value_type: str,
 ) -> list[FunnelStep]:
     return load_funnel_steps(
         _require_settings(),
@@ -49,6 +51,7 @@ def _cached_funnel_steps(
         period_end,
         skip_book_page=skip_book_page,
         baseline_chapter_order=baseline_chapter_order,
+        value_type=value_type,
     )
 
 
@@ -62,6 +65,7 @@ def _cached_funnel_compare(
     period_b_end: date,
     baseline_chapter_order: int,
     skip_book_page: bool,
+    value_type: str,
 ) -> FunnelCompareReport:
     return load_funnel_compare(
         _require_settings(),
@@ -72,6 +76,7 @@ def _cached_funnel_compare(
         period_b_end,
         baseline_chapter_order=baseline_chapter_order,
         skip_book_page=skip_book_page,
+        value_type=value_type,
     )
 
 
@@ -82,6 +87,7 @@ def _cached_chapter_options(
     period_start: date,
     period_end: date,
     skip_book_page: bool,
+    value_type: str,
 ) -> list[tuple[int, str]]:
     return load_chapter_options(
         _require_settings(),
@@ -89,6 +95,7 @@ def _cached_chapter_options(
         period_start,
         period_end,
         skip_book_page=skip_book_page,
+        value_type=value_type,
     )
 
 
@@ -101,6 +108,7 @@ def _cached_completion_trend(
     target_chapter_order: int | None,
     skip_book_page: bool,
     baseline_chapter_order: int | None,
+    value_type: str,
 ) -> CompletionTrendReport:
     return load_completion_trend(
         _require_settings(),
@@ -110,6 +118,7 @@ def _cached_completion_trend(
         target_chapter_order=target_chapter_order,
         skip_book_page=skip_book_page,
         baseline_chapter_order=baseline_chapter_order,
+        value_type=value_type,
     )
 
 
@@ -129,6 +138,7 @@ class ReportCache:
         *,
         skip_book_page: bool,
         baseline_chapter_order: int | None,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> list[FunnelStep]:
         return _cached_funnel_steps(
             mssql_cache_key(self._settings),
@@ -137,6 +147,7 @@ class ReportCache:
             period_end,
             skip_book_page,
             baseline_chapter_order,
+            value_type,
         )
 
     def funnel_compare(
@@ -149,6 +160,7 @@ class ReportCache:
         *,
         baseline_chapter_order: int,
         skip_book_page: bool,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> FunnelCompareReport:
         return _cached_funnel_compare(
             mssql_cache_key(self._settings),
@@ -159,6 +171,7 @@ class ReportCache:
             period_b_end,
             baseline_chapter_order,
             skip_book_page,
+            value_type,
         )
 
     def chapter_options(
@@ -168,6 +181,7 @@ class ReportCache:
         period_end: date,
         *,
         skip_book_page: bool,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> list[tuple[int, str]]:
         return _cached_chapter_options(
             mssql_cache_key(self._settings),
@@ -175,6 +189,7 @@ class ReportCache:
             period_start,
             period_end,
             skip_book_page,
+            value_type,
         )
 
     def completion_trend(
@@ -186,6 +201,7 @@ class ReportCache:
         target_chapter_order: int | None,
         skip_book_page: bool,
         baseline_chapter_order: int | None,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> CompletionTrendReport:
         return _cached_completion_trend(
             mssql_cache_key(self._settings),
@@ -195,6 +211,7 @@ class ReportCache:
             target_chapter_order,
             skip_book_page,
             baseline_chapter_order,
+            value_type,
         )
 
     def clear_funnel(self) -> None:

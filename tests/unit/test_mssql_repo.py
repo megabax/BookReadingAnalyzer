@@ -75,6 +75,28 @@ def test_load_snapshot_filters_value_type(mock_connect_fn, repo: MssqlReadReposi
 
     assert snapshot.value_type == "time"
     assert cursor.execute.call_args_list[0].args[1][1] == "time"
+    assert "SUM(" in cursor.execute.call_args_list[0].args[0]
+
+
+@patch("author_today.storage.mssql_repo.connect")
+def test_load_snapshot_avg_time_uses_avg(mock_connect_fn, repo: MssqlReadRepository):
+    conn, cursor = _mock_connect(
+        fetchall_results=[[]],
+        fetchone_results=[(None,)],
+    )
+    mock_connect_fn.return_value.__enter__.return_value = conn
+
+    snapshot = repo.load_snapshot(
+        323389,
+        date(2025, 7, 1),
+        date(2025, 7, 31),
+        value_type="avgTime",
+    )
+
+    assert snapshot.value_type == "avgTime"
+    sql = cursor.execute.call_args_list[0].args[0]
+    assert "AVG(cr.metric_value)" in sql
+    assert "SUM(" not in sql.split("AS metric_value")[0]
 
 
 @patch("author_today.storage.mssql_repo.connect")

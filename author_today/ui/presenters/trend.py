@@ -13,6 +13,7 @@ from author_today.analyze.completion_trend import (
     save_completion_trend_csv,
 )
 from author_today.analyze.formatting import pct_column_label
+from author_today.domain.value_types import DEFAULT_VALUE_TYPE, metric_column_label
 from author_today.storage.mssql_repo import BookNote
 
 
@@ -60,15 +61,21 @@ def notes_in_report_months(
 class TrendPresenter:
     """CompletionTrendReport → DataFrame / CSV (SRP: без виджетов ввода)."""
 
-    def dataframe(self, report: CompletionTrendReport) -> pd.DataFrame:
+    def dataframe(
+        self,
+        report: CompletionTrendReport,
+        *,
+        value_type: str = DEFAULT_VALUE_TYPE,
+    ) -> pd.DataFrame:
         pct_col = pct_column_label(report.baseline_chapter_order)
+        value_col = metric_column_label(value_type)
         return pd.DataFrame(
             [
                 {
                     "Месяц": point.month_label,
                     "Начало": point.month_start,
                     "Конец": point.month_end,
-                    "Просмотры": point.target_views,
+                    value_col: point.target_views,
                     "База": point.baseline_views,
                     pct_col: point.pct_of_baseline,
                 }
@@ -76,10 +83,19 @@ class TrendPresenter:
             ]
         )
 
-    def csv_bytes(self, report: CompletionTrendReport) -> bytes:
+    def csv_bytes(
+        self,
+        report: CompletionTrendReport,
+        *,
+        value_type: str = DEFAULT_VALUE_TYPE,
+    ) -> bytes:
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "completion_trend.csv"
-            save_completion_trend_csv(report, path)
+            save_completion_trend_csv(
+                report,
+                path,
+                value_column=metric_column_label(value_type),
+            )
             return path.read_bytes()
 
     def csv_filename(self, report: CompletionTrendReport) -> str:
@@ -99,6 +115,7 @@ class TrendChart:
         *,
         y_title: str,
         notes: list[BookNote] | None = None,
+        value_type: str = DEFAULT_VALUE_TYPE,
     ) -> None:
         import altair as alt
         import streamlit as st
@@ -111,14 +128,16 @@ class TrendChart:
                 "baseline": [float(p.baseline_views) for p in report.points],
             }
         )
-        views_title = f"Просмотры «{report.target_chapter_name}»"
+        value_label = metric_column_label(value_type)
+        views_title = f"{value_label} «{report.target_chapter_name}»"
+        value_format = ".2f" if value_type == "avgTime" else ",.0f"
         base = alt.Chart(chart_df).encode(
             x=alt.X("month:N", title="Месяц", sort=None),
             tooltip=[
                 alt.Tooltip("month:N", title="Месяц"),
                 alt.Tooltip("pct:Q", title=y_title, format=".1f"),
-                alt.Tooltip("views:Q", title=views_title, format=",.0f"),
-                alt.Tooltip("baseline:Q", title="База", format=",.0f"),
+                alt.Tooltip("views:Q", title=views_title, format=value_format),
+                alt.Tooltip("baseline:Q", title="База", format=value_format),
             ],
         )
         pct_line = base.mark_line(point=True, color="#1f77b4").encode(

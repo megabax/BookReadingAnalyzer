@@ -6,11 +6,17 @@ import streamlit as st
 
 from author_today.analyze.formatting import pct_column_label
 from author_today.analyze.funnel import find_funnel_drop_points
+from author_today.domain.value_types import (
+    metric_column_label,
+    metric_report_caption,
+    uses_sum_aggregation,
+)
 from author_today.errors import AuthorTodayError
 from author_today.services.books import load_book_catalog
 from author_today.ui.base import Page
 from author_today.ui.cache import ReportCache
 from author_today.ui.components.book_picker import BookPicker
+from author_today.ui.components.value_type_picker import pick_value_type
 from author_today.ui.presenters.funnel import (
     FunnelChart,
     FunnelPresenter,
@@ -43,7 +49,7 @@ class FunnelPage(Page):
     def render(self) -> None:
         st.subheader("Воронка дочитываний")
         st.caption(
-            "Сумма просмотров по главам за период из MS SQL; "
+            "Агрегат метрики по главам за период из MS SQL; "
             "% от базовой главы и % от предыдущей."
         )
 
@@ -53,6 +59,8 @@ class FunnelPage(Page):
 
         catalog = load_book_catalog(self._settings)
         book_id = self._book_picker.pick(catalog, key_prefix="funnel")
+        value_type = pick_value_type(key="funnel_value_type")
+        value_label = metric_column_label(value_type)
 
         col_start, col_end = st.columns(2)
         with col_start:
@@ -113,6 +121,7 @@ class FunnelPage(Page):
                     period_end,
                     skip_book_page=skip_book_page,
                     baseline_chapter_order=baseline_chapter_order,
+                    value_type=value_type,
                 )
         except AuthorTodayError as exc:
             st.error(str(exc))
@@ -123,7 +132,7 @@ class FunnelPage(Page):
 
         if not steps:
             st.warning(
-                "Нет данных за выбранный период. "
+                "Нет данных за выбранный период и метрику. "
                 "Загрузите статистику на вкладке «Загрузка»."
             )
             return
@@ -141,13 +150,14 @@ class FunnelPage(Page):
         drop_nums = drops.highlighted_step_nums
 
         st.success(
-            f"book_id={book_id}, {period_start} — {period_end} · шагов: {len(steps)}"
+            f"book_id={book_id}, {period_start} — {period_end} · "
+            f"{value_type} · шагов: {len(steps)}"
         )
         m1, m2, m3 = st.columns(3)
         m1.metric("Шагов воронки", len(steps))
         if baseline_step:
             m2.metric(
-                "База (просмотры)",
+                f"База ({value_label.lower()})",
                 baseline_step.total_views,
                 help=baseline_step.chapter_name,
             )
@@ -165,6 +175,7 @@ class FunnelPage(Page):
             steps,
             baseline_chapter_order=baseline_chapter_order,
             drop_step_nums=drop_nums,
+            value_type=value_type,
         )
         if drop_nums:
             st.dataframe(
@@ -187,14 +198,20 @@ class FunnelPage(Page):
             data=self._presenter.csv_bytes(
                 steps,
                 baseline_chapter_order=baseline_chapter_order,
+                value_type=value_type,
             ),
             file_name=self._presenter.csv_filename(book_id, period_start, period_end),
             mime="text/csv",
             key="funnel_download_csv",
         )
 
+        dup_note = (
+            "Повторные загрузки той же метрики суммируются в БД."
+            if uses_sum_aggregation(value_type)
+            else "Для avgTime дубли run искажают AVG — лучше один run на период."
+        )
         st.caption(
             "Красные треугольники и подсветка строк — топ провалов "
             "(падение % от предыдущей главы и/или % от базы к предыдущему шагу). "
-            "Повторные загрузки того же периода суммируются в БД."
+            f"{metric_report_caption(value_type)} {dup_note}"
         )

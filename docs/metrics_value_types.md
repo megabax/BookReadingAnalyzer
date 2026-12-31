@@ -101,9 +101,9 @@ load_snapshot(..., metric="hit")  # default
 3. ~~Миграция `fetch_runs.value_type` + backfill `'hit'`~~ ✅  
 4. ~~`save_snapshot` / `load_snapshot` учитывают метрику; default `hit`~~ ✅  
 5. ~~Загрузка: выбор `hit` | `time` | `avgTime` в UI / CLI~~ ✅  
-6. UI отчётов: селектор метрики, default `hit`.  
+6. ~~UI отчётов: селектор метрики, default `hit`~~ ✅ (воронка / сравнение / тренд)  
 7. Gaps / delete по метрике (частично: покрытие read_date уже по `value_type`).  
-8. Отдельная семантика analyze для `avgTime` (AVG / свои отчёты).
+8. ~~Семантика avgTime: AVG в `load_snapshot` и `chapter_totals`~~ ✅
 
 ---
 

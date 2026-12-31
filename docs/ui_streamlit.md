@@ -75,9 +75,10 @@ author_today/domain/      ← ReadSnapshot (после §3)
 
 | Экран | Функции |
 |-------|---------|
-| **Воронка** | book_id, период, base-order, skip-book-page; таблица + line/bar chart по % от базы |
-| **Сравнение** | период A / B, base-order; таблица μ, σ, p-value; подсветка p &lt; 0,05 |
-| **Тренд дочитывания** | book_id, период, глава (по умолчанию последняя), skip-book-page / base-order; % от базы по месяцам |
+| **Воронка** | book_id, период, value_type, base-order, skip-book-page; таблица + chart по % от базы |
+| **Сравнение** | период A / B, value_type, base-order; таблица μ, σ, p-value; подсветка p &lt; 0,05 |
+| **Тренд дочитывания** | book_id, период, value_type, глава (по умолчанию последняя); % от базы по месяцам |
+| **Покрытие** | календарь chapter_reads / gaps; догрузка открытых пропусков |
 | **Продажи** | book_id, период; метрики, график по дням, таблица `sale_events` |
 
 Источник: **только MS SQL** (ADR-012). JSON в `data/raw/` не показываем в UI.
