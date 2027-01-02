@@ -13,14 +13,21 @@ from author_today.domain.value_types import (
 )
 from author_today.errors import AuthorTodayError
 from author_today.services.books import load_book_catalog
+from author_today.services.notes import list_book_notes
 from author_today.ui.base import Page
 from author_today.ui.cache import ReportCache
+from author_today.ui.components.book_notes import BookNotesPanel
 from author_today.ui.components.book_picker import BookPicker
 from author_today.ui.components.value_type_picker import pick_value_type
 from author_today.ui.presenters.funnel import (
     FunnelChart,
     FunnelPresenter,
     render_drop_summary,
+)
+from author_today.ui.presenters.notes_highlight import (
+    NotesHighlight,
+    notes_in_period,
+    notes_timeline_frame,
 )
 from config.settings import Settings
 
@@ -35,12 +42,16 @@ class FunnelPage(Page):
         cache: ReportCache,
         presenter: FunnelPresenter | None = None,
         chart: FunnelChart | None = None,
+        notes_panel: BookNotesPanel | None = None,
+        notes_highlight: NotesHighlight | None = None,
     ) -> None:
         self._settings = settings
         self._book_picker = book_picker
         self._cache = cache
         self._presenter = presenter or FunnelPresenter()
         self._chart = chart or FunnelChart()
+        self._notes_panel = notes_panel or BookNotesPanel(settings)
+        self._notes_highlight = notes_highlight or NotesHighlight()
 
     @property
     def title(self) -> str:
@@ -59,6 +70,7 @@ class FunnelPage(Page):
 
         catalog = load_book_catalog(self._settings)
         book_id = self._book_picker.pick(catalog, key_prefix="funnel")
+        self._notes_panel.render(book_id, key_prefix="funnel_notes")
         value_type = pick_value_type(key="funnel_value_type")
         value_label = metric_column_label(value_type)
 
@@ -123,6 +135,12 @@ class FunnelPage(Page):
                     baseline_chapter_order=baseline_chapter_order,
                     value_type=value_type,
                 )
+                period_notes = list_book_notes(
+                    self._settings,
+                    book_id,
+                    date_from=period_start,
+                    date_to=period_end,
+                )
         except AuthorTodayError as exc:
             st.error(str(exc))
             return
@@ -148,6 +166,7 @@ class FunnelPage(Page):
         )
         drops = find_funnel_drop_points(steps, top_n=3)
         drop_nums = drops.highlighted_step_nums
+        period_notes = notes_in_period(period_notes, period_start, period_end)
 
         st.success(
             f"book_id={book_id}, {period_start} — {period_end} · "
@@ -170,6 +189,13 @@ class FunnelPage(Page):
 
         st.markdown(f"**{pct_col}** по шагам воронки")
         self._chart.render(steps, y_title=pct_col, drop_step_nums=drop_nums)
+
+        self._notes_highlight.render_timeline(
+            [notes_timeline_frame(period_notes, period_label="период")],
+            domain_start=period_start,
+            domain_end=period_end,
+        )
+        self._notes_highlight.render_table(period_notes)
 
         table_df = self._presenter.dataframe(
             steps,
@@ -213,5 +239,6 @@ class FunnelPage(Page):
         st.caption(
             "Красные треугольники и подсветка строк — топ провалов "
             "(падение % от предыдущей главы и/или % от базы к предыдущему шагу). "
+            "Красные ромбы на шкале дат — заметки в периоде. "
             f"{metric_report_caption(value_type)} {dup_note}"
         )

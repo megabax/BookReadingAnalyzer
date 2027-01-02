@@ -9,11 +9,18 @@ import streamlit as st
 from author_today.domain.value_types import metric_column_label, metric_report_caption
 from author_today.errors import AuthorTodayError
 from author_today.services.books import load_book_catalog
+from author_today.services.notes import list_book_notes
 from author_today.ui.base import Page
 from author_today.ui.cache import ReportCache
+from author_today.ui.components.book_notes import BookNotesPanel
 from author_today.ui.components.book_picker import BookPicker
 from author_today.ui.components.value_type_picker import pick_value_type
 from author_today.ui.presenters.compare import CompareChart, ComparePresenter
+from author_today.ui.presenters.notes_highlight import (
+    NotesHighlight,
+    notes_in_period,
+    notes_timeline_frame,
+)
 from config.settings import Settings
 
 
@@ -27,12 +34,16 @@ class ComparePage(Page):
         cache: ReportCache,
         presenter: ComparePresenter | None = None,
         chart: CompareChart | None = None,
+        notes_panel: BookNotesPanel | None = None,
+        notes_highlight: NotesHighlight | None = None,
     ) -> None:
         self._settings = settings
         self._book_picker = book_picker
         self._cache = cache
         self._presenter = presenter or ComparePresenter()
         self._chart = chart or CompareChart()
+        self._notes_panel = notes_panel or BookNotesPanel(settings)
+        self._notes_highlight = notes_highlight or NotesHighlight()
 
     @property
     def title(self) -> str:
@@ -51,6 +62,7 @@ class ComparePage(Page):
 
         catalog = load_book_catalog(self._settings)
         book_id = self._book_picker.pick(catalog, key_prefix="compare")
+        self._notes_panel.render(book_id, key_prefix="compare_notes")
         value_type = pick_value_type(key="compare_value_type")
         value_label = metric_column_label(value_type)
 
@@ -117,6 +129,8 @@ class ComparePage(Page):
             st.error("Период B: начало не может быть позже конца.")
             return
 
+        span_start = min(period_a_start, period_b_start)
+        span_end = max(period_a_end, period_b_end)
         try:
             with st.spinner("Загрузка данных из MS SQL…"):
                 report = self._cache.funnel_compare(
@@ -128,6 +142,12 @@ class ComparePage(Page):
                     baseline_chapter_order=base_order,
                     skip_book_page=skip_book_page,
                     value_type=value_type,
+                )
+                all_notes = list_book_notes(
+                    self._settings,
+                    book_id,
+                    date_from=span_start,
+                    date_to=span_end,
                 )
         except AuthorTodayError as exc:
             st.error(str(exc))
@@ -142,6 +162,20 @@ class ComparePage(Page):
                 "Загрузите оба периода на вкладке «Загрузка»."
             )
             return
+
+        notes_a = notes_in_period(all_notes, period_a_start, period_a_end)
+        notes_b = notes_in_period(all_notes, period_b_start, period_b_end)
+        # Заметка в обоих периодах (редко) — показываем в обоих рядах timeline.
+        period_by_id: dict[int, str] = {}
+        for note in notes_a:
+            period_by_id[note.note_id] = "A"
+        for note in notes_b:
+            period_by_id[note.note_id] = (
+                "A+B" if note.note_id in period_by_id else "B"
+            )
+        combined_notes = list(
+            {n.note_id: n for n in (*notes_a, *notes_b)}.values()
+        )
 
         sig_count = sum(
             1 for row in report.rows if row.p_value is not None and row.p_value < 0.05
@@ -158,6 +192,22 @@ class ComparePage(Page):
 
         st.markdown("**μ (% от базы) по главам: период A vs B**")
         self._chart.render(report)
+
+        self._notes_highlight.render_timeline(
+            [
+                notes_timeline_frame(notes_a, period_label="A"),
+                notes_timeline_frame(notes_b, period_label="B"),
+            ],
+            domain_start=span_start,
+            domain_end=span_end,
+            title="Заметки на шкале периодов A / B",
+        )
+        self._notes_highlight.render_table(
+            combined_notes,
+            empty_message="В периодах A и B заметок нет.",
+            period_column="период",
+            period_by_note_id=period_by_id,
+        )
 
         table_df = self._presenter.dataframe(report)
         st.dataframe(
@@ -192,6 +242,7 @@ class ComparePage(Page):
             f"Для каждого дня: % = {value_label.lower()}_главы / "
             f"{value_label.lower()}_базы × 100. "
             f"σ — несмещённое s по дням. Дни с нулевой базой пропускаются. "
+            "Красные/оранжевые маркеры — заметки в периодах A и B. "
             f"{metric_report_caption(value_type)}"
         )
 
