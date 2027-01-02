@@ -33,7 +33,17 @@ from config.settings import Settings
 
 
 class FunnelPage(Page):
-    """Экран воронки дочитываний; зависит от абстракций BookPicker / ReportCache (DIP)."""
+    """
+    Вкладка «Воронка»: период, метрика, график/таблица дочитывания, заметки.
+
+    Оркестрирует UI и не считает аналитику сама — данные берёт из ReportCache,
+    таблицу/график/заметки отдаёт презентерам и панелям.
+
+    Паттерны:
+    - Page Object / Strategy — реализует абстракцию Page (взаимозаменяемая вкладка).
+    - DIP ( Dependency Inversion Principle) — зависимости (BookPicker, ReportCache, презентеры) внедряются снаружи.
+    - SRP (Single Responsibility Principle) — страница только собирает экран, без SQL и формул воронки.
+    """
 
     def __init__(
         self,
